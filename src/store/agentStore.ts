@@ -484,7 +484,8 @@ export const useAgentStore = create<AgentState>()(
           get().resetSandbox();
         },
         setPair: (pair) => {
-          set({ pair });
+          // The pair you're looking at is one you want traded: add it to the target assets.
+          set((s) => ({ pair, config: s.config.pairs.includes(pair) ? s.config : { ...s.config, pairs: [...s.config.pairs, pair] } }));
           if (!get().candles[pair].length) void get().loadHistory(pair);
         },
         setDataSource: (dataSource) => {
@@ -619,7 +620,15 @@ export const useAgentStore = create<AgentState>()(
 
               // 2. Look for entries.
               const cur = get();
-              if (cur.paused || !cur.config.pairs.includes(pair)) continue;
+              if (!cur.config.pairs.includes(pair)) {
+                // Say why nothing happens instead of skipping silently.
+                const prev = cur.logs.find((l) => l.pair === pair && l.kind === "INFO" && l.summary.startsWith("Not trading"));
+                if (!prev || Date.now() - prev.time > 30_000) {
+                  log({ pair, kind: "INFO", summary: `Not trading ${pair}: it isn't a target asset. Turn it on under Risk Guardrails → Target assets.` });
+                }
+                continue;
+              }
+              if (cur.paused) continue;
               if (cur.positions.some((p) => p.pair === pair)) continue; // already in a position on this pair
               if (signal.direction === "long") {
                 await tryEntry(pair, tick, signal);
