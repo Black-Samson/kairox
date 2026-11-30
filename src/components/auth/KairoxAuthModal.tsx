@@ -10,7 +10,7 @@ import {
 } from "@privy-io/react-auth";
 import { useConnect } from "wagmi";
 import { KxMark } from "@/components/brand/KairoxLogo";
-import { privyEnabled } from "@/providers/Web3Provider";
+import { privyEnabled, setWalletOptOut } from "@/providers/Web3Provider";
 import { useAgentStore } from "@/store/agentStore";
 import { CloseIcon, GoogleIcon, KeyPlusIcon, MailIcon, PasskeyIcon, WalletIcon, XIcon } from "./icons";
 
@@ -168,7 +168,10 @@ function PrivyAuthButtons() {
     <AuthButtonsView
       google={() => initOAuth({ provider: "google" })}
       x={() => initOAuth({ provider: "twitter" })}
-      wallet={() => connectWallet()}
+      wallet={() => {
+        setWalletOptOut(false); // the user chose a wallet again
+        connectWallet();
+      }}
       passkeyLogin={() => loginWithPasskey()}
       passkeyCreate={() => signupWithPasskey()}
       emailSend={(email) => sendCode({ email })}

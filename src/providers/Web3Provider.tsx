@@ -37,6 +37,39 @@ interface AuthActions {
 const AuthActionsContext = createContext<AuthActions>({ logout: async () => {} });
 export const useAuthActions = () => useContext(AuthActionsContext);
 
+/**
+ * Browser wallets (Rabby, OKX, MetaMask) stay authorized for the site after "Disconnect", so Privy
+ * would hand them straight back. We remember an explicit sign-out and ignore the browser wallet
+ * until the user picks "Continue with wallet" again.
+ */
+const OPT_OUT_KEY = "kairox:wallet-signed-out";
+const OPT_OUT_EVENT = "kairox:wallet-opt-out";
+function readOptOut(): boolean {
+  try {
+    return typeof window !== "undefined" && window.localStorage.getItem(OPT_OUT_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+export function setWalletOptOut(value: boolean) {
+  try {
+    if (value) window.localStorage.setItem(OPT_OUT_KEY, "1");
+    else window.localStorage.removeItem(OPT_OUT_KEY);
+  } catch {
+    /* storage unavailable: the in-memory event below still works for this tab */
+  }
+  window.dispatchEvent(new CustomEvent(OPT_OUT_EVENT, { detail: value }));
+}
+function useWalletOptOut(): boolean {
+  const [optOut, setOptOut] = useState(readOptOut);
+  useEffect(() => {
+    const onChange = (e: Event) => setOptOut(Boolean((e as CustomEvent<boolean>).detail));
+    window.addEventListener(OPT_OUT_EVENT, onChange);
+    return () => window.removeEventListener(OPT_OUT_EVENT, onChange);
+  }, []);
+  return optOut;
+}
+
 /** Mirrors Privy's auth state into the agent store. */
 function PrivySessionBridge({ children }: { children: ReactNode }) {
   const { ready, authenticated, user, logout } = usePrivy();
@@ -46,7 +79,8 @@ function PrivySessionBridge({ children }: { children: ReactNode }) {
   const setSession = useAgentStore((s) => s.setSession);
   const session = useAgentStore((s) => s.session);
   // A browser wallet (Rabby, OKX, MetaMask) connected through Privy without a Privy sign-in.
-  const external = wallets.find((w) => w.walletClientType !== "privy");
+  const optOut = useWalletOptOut();
+  const external = optOut ? undefined : wallets.find((w) => w.walletClientType !== "privy");
 
   // Make sure wagmi (balances, signing, vault transactions) uses the connected browser wallet.
   useEffect(() => {
@@ -79,6 +113,7 @@ function PrivySessionBridge({ children }: { children: ReactNode }) {
     () => ({
       logout: async () => {
         // Disconnect any browser wallet too, otherwise it would sign the user straight back in.
+        setWalletOptOut(true);
         for (const w of wallets) if (w.walletClientType !== "privy") w.disconnect();
         if (authenticated) await logout();
         setSession({ kind: "none" });
