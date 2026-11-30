@@ -21,31 +21,67 @@ function Row({ k, v, className = "text-white/80" }: { k: string; v: React.ReactN
   );
 }
 
+const SHOWCASE_VAULT = process.env.NEXT_PUBLIC_SHOWCASE_VAULT_ADDRESS?.trim();
+const SHOWCASE_EXPLORER = process.env.NEXT_PUBLIC_SHOWCASE_VAULT_EXPLORER?.trim() || "https://testnet-explorer.hsk.xyz";
+
+const VAULT_RULES: [string, string][] = [
+  ["Agent can trade, never withdraw", "The AI's key is only an operator. Only the owner can withdraw, pause or change limits."],
+  ["Limits enforced on-chain", "Max per trade, max open exposure and minimum time between entries are checked by the contract."],
+  ["Daily loss halt", "Once the day's realized loss hits the limit, new entries stop until 00:00 UTC. Exits still run."],
+  ["Output must come back", "Every swap's output has to land in the vault, or the whole trade reverts. Approvals are for the exact amount only."],
+  ["Hard kill-switch", "The owner can pause the vault on-chain. No server or AI can override it."],
+  ["Decision journal", "Each trade stores a hash of the agent's reasoning on-chain, so anyone can audit it."],
+];
+
+/** Shown when no vault is configured (e.g. the public demo): explain the vault, keep setup details collapsed. */
 function SetupGuide({ issues }: { issues: string[] }) {
   return (
-    <div className="space-y-3 text-xs leading-relaxed text-white/65">
-      <p className="text-sm font-semibold text-white">Vault not connected — running in sandbox</p>
-      <p>
-        Live trading goes through <span className="text-cyan">KairoxVault</span>: you deposit, the agent can only trade within limits the
-        contract enforces on-chain, and only you can withdraw or pause it.
-      </p>
-      <ol className="list-decimal space-y-1 pl-5">
-        <li>Paste the HSKSwap router, quoter, WHSK and USDT addresses into <code className="text-cyan">.env.local</code>.</li>
-        <li>
-          Deploy the vault: <code className="text-cyan">cd contracts && npm run deploy:mainnet</code>.
-        </li>
-        <li>
-          Set <code className="text-cyan">NEXT_PUBLIC_KAIROX_VAULT_ADDRESS</code> and the server-only <code className="text-cyan">AGENT_PRIVATE_KEY</code> (the vault operator).
-        </li>
-        <li>Restart, connect the owner wallet, deposit USDT here, then enable live trading.</li>
-      </ol>
-      {issues.length > 0 && (
-        <ul className="rounded-lg bg-obsidian/60 p-2 text-white/45">
-          {issues.map((i) => (
-            <li key={i}>• {i}</li>
-          ))}
-        </ul>
+    <div className="space-y-4 text-xs leading-relaxed text-white/65">
+      <div>
+        <p className="text-sm font-semibold text-white">This demo runs in sandbox. Live trading runs through KairoxVault.</p>
+        <p className="mt-1">
+          In live mode you deposit into your own <span className="text-cyan">KairoxVault</span> smart contract on HashKey Chain, and the AI agent
+          trades from it under rules the contract enforces:
+        </p>
+      </div>
+      <ul className="grid gap-2 sm:grid-cols-2">
+        {VAULT_RULES.map(([title, body]) => (
+          <li key={title} className="rounded-lg border border-white/5 bg-obsidian/50 p-2.5">
+            <p className="font-semibold text-white/90">
+              <span className="text-emerald">✓</span> {title}
+            </p>
+            <p className="mt-0.5 text-white/50">{body}</p>
+          </li>
+        ))}
+      </ul>
+      {SHOWCASE_VAULT && (
+        <p className="rounded-lg border border-cyan/20 bg-cyan/5 p-2.5">
+          See a real KairoxVault trading on HashKey testnet:{" "}
+          <a href={`${SHOWCASE_EXPLORER}/address/${SHOWCASE_VAULT}`} target="_blank" rel="noreferrer" className="num text-cyan hover:underline">
+            {shortAddr(SHOWCASE_VAULT)} ↗
+          </a>
+        </p>
       )}
+      <details className="rounded-lg border border-white/5 bg-obsidian/40 p-2.5">
+        <summary className="cursor-pointer select-none font-semibold text-white/70">Run it live yourself</summary>
+        <ol className="mt-2 list-decimal space-y-1 pl-5">
+          <li>Paste the HSKSwap router, quoter, WHSK and USDT addresses into <code className="text-cyan">.env.local</code>.</li>
+          <li>
+            Deploy the vault: <code className="text-cyan">cd contracts && npm run deploy:mainnet</code> (or <code className="text-cyan">deploy:testnet-mocks</code>).
+          </li>
+          <li>
+            Set <code className="text-cyan">NEXT_PUBLIC_KAIROX_VAULT_ADDRESS</code> and the server-only <code className="text-cyan">AGENT_PRIVATE_KEY</code> (the vault operator).
+          </li>
+          <li>Restart, connect the owner wallet, deposit USDT here, then enable live trading.</li>
+        </ol>
+        {issues.length > 0 && (
+          <ul className="mt-2 rounded-lg bg-obsidian/60 p-2 text-white/45">
+            {issues.map((i) => (
+              <li key={i}>• {i}</li>
+            ))}
+          </ul>
+        )}
+      </details>
     </div>
   );
 }
