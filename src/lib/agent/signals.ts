@@ -52,6 +52,14 @@ export function computeSignal(history: MarketTick[], config: RiskConfig): Signal
   if (last.priceImpactPct !== undefined) notes.push(`est. impact ${last.priceImpactPct.toFixed(3)}%`);
 
   const direction = spreadPct >= config.entrySpreadPct && score >= config.minSignalScore && momentumPct > -0.5 ? "long" : "none";
+  // Say exactly which gate blocked an otherwise valid discount.
+  if (spreadPct >= config.entrySpreadPct && direction === "none") {
+    if (score < config.minSignalScore) {
+      notes.push(`score ${Math.round(score * 100)} below required ${Math.round(config.minSignalScore * 100)}`);
+    } else if (momentumPct <= -0.5) {
+      notes.push("momentum too negative to enter");
+    }
+  }
   return { spreadPct, momentumPct, volatilityPct, score, direction, notes };
 }
 
