@@ -2,8 +2,8 @@
 
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { PrivyProvider, usePrivy } from "@privy-io/react-auth";
-import { WagmiProvider as PrivyWagmiProvider, createConfig as createPrivyWagmiConfig } from "@privy-io/wagmi";
+import { PrivyProvider, usePrivy, useWallets } from "@privy-io/react-auth";
+import { WagmiProvider as PrivyWagmiProvider, createConfig as createPrivyWagmiConfig, useSetActiveWallet } from "@privy-io/wagmi";
 import { WagmiProvider, createConfig, http, useAccount, useDisconnect } from "wagmi";
 import { injected, walletConnect } from "wagmi/connectors";
 import { activeChain, hashkeyMainnet, hashkeyTestnet } from "@/config/chains";
@@ -40,12 +40,28 @@ export const useAuthActions = () => useContext(AuthActionsContext);
 /** Mirrors Privy's auth state into the agent store. */
 function PrivySessionBridge({ children }: { children: ReactNode }) {
   const { ready, authenticated, user, logout } = usePrivy();
+  const { wallets } = useWallets();
+  const { setActiveWallet } = useSetActiveWallet();
   const { address } = useAccount();
   const setSession = useAgentStore((s) => s.setSession);
   const session = useAgentStore((s) => s.session);
+  // A browser wallet (Rabby, OKX, MetaMask) connected through Privy without a Privy sign-in.
+  const external = wallets.find((w) => w.walletClientType !== "privy");
+
+  // Make sure wagmi (balances, signing, vault transactions) uses the connected browser wallet.
+  useEffect(() => {
+    if (!authenticated && external && address?.toLowerCase() !== external.address.toLowerCase()) {
+      void setActiveWallet(external);
+    }
+  }, [authenticated, external, address, setActiveWallet]);
 
   useEffect(() => {
     if (!ready) return;
+    if (!authenticated && external) {
+      const addr = external.address as `0x${string}`;
+      if (session.kind !== "wallet" || session.address !== addr) setSession({ kind: "wallet", method: "wallet", address: addr });
+      return;
+    }
     if (authenticated && user) {
       const method = user.google ? "google" : user.twitter ? "twitter" : user.email ? "email" : user.wallet?.walletClientType === "privy" ? "passkey" : "wallet";
       const label = user.google?.email ?? (user.twitter?.username ? `@${user.twitter.username}` : undefined) ?? user.email?.address ?? undefined;
@@ -54,12 +70,22 @@ function PrivySessionBridge({ children }: { children: ReactNode }) {
       if (session.kind !== "privy" || session.address !== addr || session.label !== label || session.name !== name) {
         setSession({ kind: "privy", method, label, name: name ?? undefined, address: addr });
       }
-    } else if (session.kind === "privy") {
+    } else if (session.kind === "privy" || session.kind === "wallet") {
       setSession({ kind: "none" });
     }
-  }, [ready, authenticated, user, address, session, setSession]);
+  }, [ready, authenticated, user, address, external, session, setSession]);
 
-  const actions = useMemo(() => ({ logout: async () => { await logout(); setSession({ kind: "none" }); } }), [logout, setSession]);
+  const actions = useMemo(
+    () => ({
+      logout: async () => {
+        // Disconnect any browser wallet too, otherwise it would sign the user straight back in.
+        for (const w of wallets) if (w.walletClientType !== "privy") w.disconnect();
+        if (authenticated) await logout();
+        setSession({ kind: "none" });
+      },
+    }),
+    [logout, setSession, wallets, authenticated],
+  );
   return <AuthActionsContext.Provider value={actions}>{children}</AuthActionsContext.Provider>;
 }
 
