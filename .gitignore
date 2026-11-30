@@ -13,3 +13,9 @@ contracts/typechain-types/
 contracts/coverage/
 .DS_Store
 agent-journal.jsonl
+
+# Demo recordings / exports (large files — upload to YouTube instead)
+demo/
+openscreen-demo-plan.md
+*.mp4
+*.mov
